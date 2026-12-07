@@ -1,0 +1,8 @@
+{
+  "_comment": "Table zones as fractions of the frame (0..1): x, y, width, height. Draw them to match your camera view.",
+  "tables": [
+    { "id": 1, "x": 0.00, "y": 0.35, "w": 0.33, "h": 0.65 },
+    { "id": 2, "x": 0.33, "y": 0.35, "w": 0.34, "h": 0.65 },
+    { "id": 3, "x": 0.67, "y": 0.35, "w": 0.33, "h": 0.65 }
+  ]
+}
