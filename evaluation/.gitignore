@@ -1,0 +1,6 @@
+data
+src/
+*.pt
+persons_*.json
+report_*.json
+check_*.npy

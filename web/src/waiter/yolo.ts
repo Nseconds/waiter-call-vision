@@ -9,6 +9,7 @@ ort.env.wasm.numThreads = 1; // threads need cross-origin isolation, which a sta
 export const INPUT = 640;
 
 import type { Person, Keypoint } from './pose';
+import { loadHandModel } from './handModel';
 export type { Person, Keypoint } from './pose';
 
 let session: ort.InferenceSession | null = null;
@@ -18,7 +19,13 @@ canvas.height = INPUT;
 const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
 
 export async function loadModel(url = '/models/yolov8n-pose.onnx') {
-  if (!session) session = await ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+  if (!session) {
+    const [s] = await Promise.all([
+      ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }),
+      loadHandModel(), // learned hand-raise classifier; falls back to the rule if it can't load
+    ]);
+    session = s;
+  }
   return session;
 }
 
@@ -79,4 +86,5 @@ export async function detect(src: CanvasImageSource, w: number, h: number, conf 
   return kept;
 }
 
-export { KP, handRaised, SKELETON } from './pose';
+export { KP, handRaised, handRaisedRule, SKELETON } from './pose';
+export { handRaiseProb, handModelReady } from './handModel';

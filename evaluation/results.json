@@ -1,0 +1,48 @@
+{
+  "protocol": "5-fold cross-validation grouped by image (no image in both train and test), plus the dataset's 40 held-out val images. Only labeled people are scored (images are partly labeled).",
+  "data": {
+    "images": 400,
+    "labeled_people": 6881,
+    "raising_hand": 581
+  },
+  "old_rule_cv": {
+    "precision": 0.794,
+    "recall": 0.086,
+    "f1": 0.155,
+    "tp": 50,
+    "fp": 13,
+    "fn": 531
+  },
+  "model_cv_1280px": {
+    "precision": 0.664,
+    "recall": 0.652,
+    "f1": 0.658,
+    "tp": 379,
+    "fp": 192,
+    "fn": 202,
+    "roc_auc": 0.94,
+    "avg_precision": 0.699,
+    "threshold": 0.64
+  },
+  "model_heldout_val_1280px": {
+    "precision": 0.69,
+    "recall": 0.652,
+    "f1": 0.671,
+    "tp": 58,
+    "fp": 26,
+    "fn": 31,
+    "roc_auc": 0.942,
+    "threshold": 0.59
+  },
+  "model_heldout_val_640px_browser": {
+    "precision": 0.55,
+    "recall": 0.314,
+    "f1": 0.4,
+    "tp": 11,
+    "fp": 9,
+    "fn": 24,
+    "roc_auc": 0.845,
+    "note": "browser input is 640 px; in wide 4K classroom shots the pose model then finds only 35 of 115 raised-hand people"
+  },
+  "pose_coverage_1280px": "pose model finds 85% of labeled raised-hand people (581/684)"
+}

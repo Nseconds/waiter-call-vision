@@ -73,8 +73,9 @@ def load_zones(path: str | None, n: int) -> list[Zone]:
     return [Zone(int(t["id"]), float(t["x"]), float(t["y"]), float(t["w"]), float(t["h"])) for t in data["tables"]]
 
 
-def hand_raised(kp: np.ndarray, box: np.ndarray) -> bool:
-    """kp: (17, 3) x, y, conf. A wrist clearly above its shoulder and near/above the head."""
+def hand_raised_rule(kp: np.ndarray, box: np.ndarray) -> bool:
+    """Old hand-written rule (wrist clearly above shoulder, near/above the head).
+    On real CCTV images it caught only 9% of raised hands, so it is only a fallback (--rule)."""
     box_h = float(box[3] - box[1])
     for wr, sh in ((L_WR, L_SH), (R_WR, R_SH)):
         if kp[wr, 2] < KP_CONF or kp[sh, 2] < KP_CONF:
@@ -84,6 +85,18 @@ def hand_raised(kp: np.ndarray, box: np.ndarray) -> bool:
         if above_shoulder and near_head:
             return True
     return False
+
+
+HAND_MODEL = None  # set in main(): learned classifier (hand_model.py), F1 0.66 vs 0.16 for the rule
+
+
+def hand_prob(kp: np.ndarray, box: np.ndarray) -> float | None:
+    return HAND_MODEL.prob(kp, box) if HAND_MODEL else None
+
+
+def hand_raised(kp: np.ndarray, box: np.ndarray) -> bool:
+    p = hand_prob(kp, box)
+    return hand_raised_rule(kp, box) if p is None else p >= HAND_MODEL.threshold
 
 
 class WaiterCall:
@@ -177,6 +190,9 @@ def draw(frame: np.ndarray, app: WaiterCall, boxes: np.ndarray, kps: np.ndarray,
         cv2.putText(frame, label, (p1[0] + 5, p1[1] + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (17, 21, 24), 2)
     for b, kp in zip(boxes, kps):
         up = hand_raised(kp, b)
+        pr = hand_prob(kp, b)
+        if pr is not None and pr > 0.3:
+            cv2.putText(frame, f"hand {pr:.0%}", (int(b[0]) + 4, int(b[1]) + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (102, 51, 255) if up else (60, 60, 60), 2)
         col = (102, 51, 255) if up else (193, 229, 157)
         cv2.rectangle(frame, (int(b[0]), int(b[1])), (int(b[2]), int(b[3])), col, 2)
         for x, y, c in kp:
@@ -207,6 +223,9 @@ def main() -> None:
     ap.add_argument("--threshold", type=float, default=300, help="seconds before a table counts as waiting too long")
     ap.add_argument("--model", default="yolov8n-pose.pt", help="Ultralytics pose model (n is fastest; s/m are more accurate)")
     ap.add_argument("--conf", type=float, default=0.35)
+    ap.add_argument("--imgsz", type=int, default=1280, help="pose model input size; 1280 finds far-away guests (tested), 640 is faster")
+    ap.add_argument("--rule", action="store_true", help="use the old hand-written rule instead of the learned model")
+    ap.add_argument("--no-track", action="store_true", help="disable ByteTrack person tracking")
     ap.add_argument("--webhook", help="POST alerts as JSON to this URL")
     ap.add_argument("--show", action="store_true", help="show the camera + kitchen board window")
     ap.add_argument("--headless", action="store_true", help="no window (servers)")
@@ -217,6 +236,11 @@ def main() -> None:
     from ultralytics import YOLO
 
     model = YOLO(args.model)
+    global HAND_MODEL
+    if not args.rule:
+        from hand_model import HandRaiseModel
+        HAND_MODEL = HandRaiseModel()
+        print(f"Hand-raise model loaded (threshold {HAND_MODEL.threshold}).", flush=True)
     src = int(args.source) if args.source.isdigit() else args.source
     cap = cv2.VideoCapture(src)
     if not cap.isOpened():
@@ -234,7 +258,10 @@ def main() -> None:
             time.sleep(0.5)  # stream hiccup: retry
             continue
         now = time.time()
-        res = model(frame, conf=args.conf, verbose=False)[0]
+        if args.no_track:
+            res = model(frame, conf=args.conf, imgsz=args.imgsz, verbose=False)[0]
+        else:  # ByteTrack keeps the same ID on each guest between frames (more stable calls)
+            res = model.track(frame, conf=args.conf, imgsz=args.imgsz, persist=True, tracker="bytetrack.yaml", verbose=False)[0]
         boxes = res.boxes.xyxy.cpu().numpy() if res.boxes is not None else np.zeros((0, 4))
         kps = res.keypoints.data.cpu().numpy() if res.keypoints is not None else np.zeros((0, 17, 3))
         h, w = frame.shape[:2]
