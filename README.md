@@ -10,25 +10,29 @@ Two versions:
 | **CCTV app** | `cctv/waiter_call.py` | Any PC next to the restaurant's camera (webcam, video file or RTSP stream) |
 
 ## How it works
-1. **YOLOv8n-pose** finds every person and 17 body keypoints per frame.
-2. Each person is assigned to a **table zone** (from `zones.json` or an auto grid).
-3. A **learned hand-raise classifier** (gradient-boosted trees on 40 pose features) decides who is raising a hand. It was trained on real CCTV images (see *Accuracy* below) and runs in Python and in the browser from the same JSON file.
-4. **ByteTrack** keeps the same ID on each guest between frames (CCTV app).
-5. A **per-table state machine**: seated after 1.5 s, *calling* when a raised hand is held for 0.8 s, *waiting* after `--threshold` seconds without service, *free* after 5 s empty.
-6. Alerts go to the **kitchen board** window, the console, and an optional **webhook** (n8n / Zapier / your own server → smartwatch, speaker, table light).
+1. **YOLOv8n-pose** finds every person and 17 body keypoints; **ByteTrack** keeps each person's ID between frames (CCTV app).
+2. A **learned hand-raise classifier** (gradient-boosted trees on 40 pose features) decides who is raising a hand. It was trained on real CCTV images (see *Accuracy* below) and runs in Python and in the browser from the same JSON file.
+3. **Guest or staff?** (CCTV app) A person becomes a **guest** only by sitting: inside a table zone, nearly still, with a sitting body shape, for 20 s. A person becomes **staff** from the uniform colour, time in a staff-only area (bar, kitchen door), or stopping at 3 tables without sitting.
+4. **Per-table state machine:**
+   - *CALLING*: a guest (never a waiter) keeps a hand up for 0.8 s, with a reminder every 60 s.
+   - *SERVED automatically*: a waiter stands at the table for 3 s, which clears the call and restarts the wait timer (or press the table's number key).
+   - *WAITING / unattended*: no staff visit for `--threshold` seconds, with reminders, then *resolved* when staff arrive.
+5. **Alerts** go to the kitchen board, the console, `output/events.jsonl`, an optional **webhook** (n8n), and optional **Telegram with a photo** of the table. `output/summary.json` lists per table: occupied time, staff visits, calls, longest wait.
 
 ## Run the CCTV app
 ```bash
 cd cctv
 pip install -r requirements.txt
-python waiter_call.py --source 0 --show                                  # webcam (learned model + tracking)
-python waiter_call.py --source rtsp://user:pass@CAMERA_IP/stream --zones zones.json --show
+python waiter_call.py --source 0 --show                                  # webcam
+python waiter_call.py --source rtsp://user:pass@CAMERA_IP/stream --zones zones.json --show --branch "Kochi"
 python waiter_call.py --source dining.mp4 --tables 4 --headless --save out.mp4
-python waiter_call.py --source 0 --show --webhook https://your-n8n/webhook/waiter
+python waiter_call.py --source 0 --show --webhook https://your-n8n/webhook/waiter --telegram
 ```
-In the window: press **1–9** to mark a table served, **q** to quit. Options: `--imgsz 640` (faster), `--rule` (old rule), `--no-track`.
+In the window: press **1–9** to mark a table served, **q** to quit. Options: `--imgsz 640` (faster, but misses far-away hands), `--process-fps 5`, `--rule` (old rule).
 
-Webhook payload: `{"table": 2, "event": "call" | "waiting", "message": "...", "time": 1733500000.0}`
+`zones.example.json` shows table rectangles or polygons, staff-only areas, the staff uniform colour and every timing rule. For Telegram set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (never in a committed file).
+
+Webhook payload: `{"kind": "call" | "call_reminder" | "unattended" | "reminder" | "resolved", "table": 2, "name": "2", "wait_seconds": 74.2, "guests": 3, "message": "...", "time": 1733500000.0}`
 
 ## Run the browser demo
 ```bash
@@ -42,6 +46,9 @@ The YOLOv8n-pose model (`web/public/models/yolov8n-pose.onnx`, 13.5 MB) runs in 
 - CCTV app on a real classroom CCTV frame (21 raised hands, 4 table zones): all 4 tables switched to CALLING, the standing teacher was not flagged, and tracking plus the annotated video worked.
 - Python and browser versions of the classifier give the same answer (299 of 300 test people identical; 1 tiny rounding difference).
 - Browser demo: builds, loads both models, processes photos and video with no errors.
+
+- Guest/staff and table rules: 9 automated tests with synthetic people (`pytest tests`): seating, walking past, hand-raise calls, a waiter waving is not a call, auto-served on a staff visit, unattended alert, reminder and resolved, staff detection, events and webhook.
+- Full pipeline on a 36 s third-party office CCTV clip (not included in this repo) (2 zones, 1280 px): both zones became occupied, both raised hands became calls with reminders and photo snapshots. The clip has no waiter, so the auto-served step was tested only by the rule tests.
 
 ## Accuracy on real CCTV images
 
@@ -69,6 +76,9 @@ The dataset images show students and are used **only for evaluation**: they are 
 - Pose detection needs a camera angle where arms are visible; heavy occlusion lowers accuracy.
 - `yolov8n-pose` is the fastest model; use `--model yolov8s-pose.pt` for better accuracy on a GPU.
 - No faces are stored or recognised. Only boxes and keypoints are used, and video never leaves the machine.
+
+## Credits
+The guest/staff rules, the unattended-table timer, the Telegram sender and the rule-test style are adapted from [ashfaknawshad/restaurant-table-monitor](https://github.com/ashfaknawshad/restaurant-table-monitor) (MIT licence, © 2026 ashfaknawshad). Added here: the learned hand-raise classifier and calls, staff hand-raises ignored, call reminders, frame-fraction zones and the browser version.
 
 ## License
 YOLOv8 by Ultralytics is **AGPL-3.0**. Commercial closed-source use needs an Ultralytics Enterprise license.

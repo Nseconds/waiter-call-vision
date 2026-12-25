@@ -3,3 +3,4 @@ opencv-python>=4.9
 numpy>=1.26
 requests>=2.31
 lap>=0.5.12          # ByteTrack person tracking
+pytest>=8          # tests

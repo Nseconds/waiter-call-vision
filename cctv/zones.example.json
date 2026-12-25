@@ -1,8 +1,22 @@
 {
-  "_comment": "Table zones as fractions of the frame (0..1): x, y, width, height. Draw them to match your camera view.",
+  "_comment": "Zones are fractions of the frame (0..1). Tables: rectangles {x,y,w,h} or polygons {points}. staff_areas: places only staff stand (bar, kitchen door, POS). staff.uniform_hsv_ranges: torso colour of the staff uniform in OpenCV HSV, e.g. black shirts. All rules are optional.",
   "tables": [
-    { "id": 1, "x": 0.00, "y": 0.35, "w": 0.33, "h": 0.65 },
-    { "id": 2, "x": 0.33, "y": 0.35, "w": 0.34, "h": 0.65 },
-    { "id": 3, "x": 0.67, "y": 0.35, "w": 0.33, "h": 0.65 }
-  ]
+    { "id": 1, "name": "1", "x": 0.00, "y": 0.35, "w": 0.33, "h": 0.65 },
+    { "id": 2, "name": "2", "x": 0.33, "y": 0.35, "w": 0.34, "h": 0.65 },
+    { "id": 3, "name": "3", "points": [[0.67, 0.35], [1.0, 0.35], [1.0, 1.0], [0.67, 1.0]] }
+  ],
+  "staff_areas": [
+    { "id": "bar", "name": "Bar", "x": 0.0, "y": 0.0, "w": 0.25, "h": 0.2 }
+  ],
+  "staff": {
+    "uniform_hsv_ranges": [[[0, 0, 0], [180, 255, 60]]],
+    "tables_visited": 3
+  },
+  "rules": {
+    "seat_seconds": 20,
+    "service_seconds": 3,
+    "raise_seconds": 0.8,
+    "call_reminder_seconds": 60,
+    "reminder_minutes": 5
+  }
 }
