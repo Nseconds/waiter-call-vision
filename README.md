@@ -14,6 +14,8 @@ Two versions:
 | **CCTV app** | `cctv/waiter_call.py` | Any PC next to the restaurant's camera (webcam, video file or RTSP stream) |
 
 ## How it works
+Full explanation of every algorithm, the settings and the results: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+
 1. **YOLOv8n-pose** finds every person and 17 body keypoints; **ByteTrack** keeps each person's ID between frames (CCTV app).
 2. A **learned hand-raise classifier** (gradient-boosted trees on 40 pose features) decides who is raising a hand. It was trained on real CCTV images (see *Accuracy* below) and runs in Python and in the browser from the same JSON file.
 3. **Customers or staff?** (CCTV app) A person counts as a **customer** only after sitting: inside a table zone, nearly still, with a sitting body shape, for 20 s. A person counts as **staff** after spending time in a staff-only area (bar, kitchen door, POS) or stopping at 3 tables without sitting.
