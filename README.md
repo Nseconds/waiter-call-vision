@@ -13,6 +13,9 @@ Two versions:
 | **Browser demo** | [mhdferos.vercel.app/waiter/](https://mhdferos.vercel.app/waiter/) | Your browser (camera, video or photo). Nothing is uploaded. |
 | **CCTV app** | `cctv/waiter_call.py` | Any PC next to the restaurant's camera (webcam, video file or RTSP stream) |
 
+## Service Copilot (AI assistant for the manager)
+Ask in plain English about tonight's service or the restaurant's rules: a **LangGraph** agent routes the question, searches the rule book in **Pinecone** (RAG with relevance grading and query rewriting), calls **LangChain tools** that compute numbers from the CCTV events, and answers with citations, token usage and cost. **FastAPI** + **Docker**. See [copilot/README.md](copilot/README.md).
+
 ## How it works
 Full explanation of every algorithm, the settings and the results: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 

@@ -25,7 +25,7 @@ def standing(tid, x, y, hand=False):
 
 class Sim:
     def __init__(self, staff=None, **rules):
-        self.r = Rules(**{"unattended_minutes": 1.0, "reminder_minutes": 1.0, "call_reminder_seconds": 30, **rules})
+        self.r = Rules(**{"unattended_minutes": 1.0, "revisit_minutes": 1.0, "reminder_minutes": 1.0, "call_reminder_seconds": 30, **rules})
         self.people = People(self.r, staff or StaffRules(), TABLES, BAR)
         self.svc = Service(TABLES, self.r)
         self.t, self.events = 0.0, []
@@ -132,3 +132,15 @@ def test_alert_says_order_not_taken_until_a_waiter_visits():
 def test_people_walking_by_never_trigger_waiting_alerts():
     s = Sim().run(120, lambda t: [standing(1, (t * 40) % 1000, 100)])
     assert Kind.UNATTENDED not in s.kinds()
+
+
+def test_after_the_order_the_check_back_limit_is_longer():
+    s = Sim(revisit_minutes=3.0)
+    guests = lambda t: [seated(1, 100, 100)]
+    s.run(25, guests)
+    s.people.s.track_ids.append(7)
+    s.run(5, lambda t: guests(t) + [standing(7, 205, 100)])     # order taken
+    s.run(120, guests)                                          # 2 min: under the 3 min check-back limit
+    assert Kind.UNATTENDED not in s.kinds(1)
+    s.run(70, guests)                                           # past 3 min
+    assert Kind.UNATTENDED in s.kinds(1)

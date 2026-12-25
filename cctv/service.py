@@ -18,8 +18,9 @@ Tables
   CALL        a non-staff person in the zone raises a hand for raise_seconds
   SERVED      staff stays in the service area (zone grown by service_margin) for
               service_seconds: clears the call and restarts the wait timer
-  UNATTENDED  guests seated with no staff visit for unattended_minutes (first time: their
-              order has not been taken), then REMINDER every reminder_minutes
+  UNATTENDED  guests seated with no staff visit for unattended_minutes (5: their order has
+              not been taken) or, after the order, revisit_minutes (15) with nobody checking
+              back; then REMINDER every reminder_minutes
   RESOLVED    staff arrived while an alert or call was open
 """
 from __future__ import annotations
@@ -47,7 +48,8 @@ class Rules:
     service_seconds: float = 3.0
     raise_seconds: float = 0.8        # hand must stay up this long to count as a call
     call_reminder_seconds: float = 60.0
-    unattended_minutes: float = 5.0
+    unattended_minutes: float = 5.0   # no waiter yet: the order has not been taken
+    revisit_minutes: float = 15.0     # after the order: alert if nobody checks back for this long
     reminder_minutes: float = 5.0
     escalate_seconds: float = 60.0    # used by dispatch.py: re-offer an alert nobody accepted
 
@@ -272,10 +274,11 @@ class Table:
     def wait(self, t: float) -> float:
         return t - self.last_service if self.occupied else 0.0
 
-    def status(self, t: float, unattended_s: float) -> str:
+    def status(self, t: float, unattended_s: float, revisit_s: float | None = None) -> str:
         if self.calling:
             return "CALLING"
-        if self.occupied and self.wait(t) >= unattended_s:
+        limit = revisit_s if (self.order_taken and revisit_s) else unattended_s
+        if self.occupied and self.wait(t) >= limit:
             return "WAITING"
         return "SEATED" if self.occupied else "FREE"
 
@@ -356,7 +359,8 @@ class Service:
             if tb.occupied:
                 wait = tb.wait(t)
                 tb.longest_wait = max(tb.longest_wait, wait)
-                if not tb.alert_active and not tb.calling and wait >= r.unattended_minutes * 60:
+                limit = (r.revisit_minutes if tb.order_taken else r.unattended_minutes) * 60
+                if not tb.alert_active and not tb.calling and wait >= limit:
                     tb.alert_active, tb.last_alert = True, t
                     tb.alerts += 1
                     events.append(self._ev(tb, Kind.UNATTENDED, t, wait))
@@ -366,7 +370,7 @@ class Service:
         return events
 
     def summary(self, t: float) -> dict:
-        return {str(tid): {"name": tb.zone.name, "state": tb.status(t, self.r.unattended_minutes * 60).lower(),
+        return {str(tid): {"name": tb.zone.name, "state": tb.status(t, self.r.unattended_minutes * 60, self.r.revisit_minutes * 60).lower(),
                            "occupied_seconds": round(tb.occupied_seconds + (t - tb.occupied_since if tb.occupied else 0), 1),
                            "order_taken": tb.order_taken, "staff_visits": tb.visits, "hand_raise_calls": tb.calls, "unattended_alerts": tb.alerts,
                            "longest_wait_seconds": round(tb.longest_wait, 1),

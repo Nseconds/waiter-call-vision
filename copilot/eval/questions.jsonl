@@ -1,0 +1,15 @@
+{"q": "How many waiting alerts did we get tonight?", "route": "data", "facts": ["6"]}
+{"q": "Which table waited the longest tonight?", "route": "data", "facts": ["11.6"]}
+{"q": "How many times did guests raise a hand?", "route": "data", "facts": ["7"]}
+{"q": "How many groups sat at table 5 tonight, and how many waiter visits did it get?", "route": "data", "facts": ["2", "11"]}
+{"q": "How many alerts were there between 19:00 and 20:00?", "route": "data", "facts": ["9"]}
+{"q": "Within how many minutes must the order be taken?", "route": "knowledge", "facts": ["5 minutes"]}
+{"q": "Which dishes contain nuts?", "route": "knowledge", "facts": ["cashew", "kulfi"]}
+{"q": "Who is the waiter for section B?", "route": "knowledge", "facts": ["Fathima"]}
+{"q": "What should a waiter do when a guest complains about waiting more than 15 minutes?", "route": "knowledge", "facts": ["complimentary drink"]}
+{"q": "Is appam gluten-free?", "route": "knowledge", "facts": ["gluten-free"]}
+{"q": "When does the kitchen stop taking orders?", "route": "knowledge", "facts": ["22:30"]}
+{"q": "Did any table wait longer than our 10-minute escalation limit tonight?", "route": "both", "facts": ["11.6"]}
+{"q": "Were there more 'order not taken' alerts than our target allows?", "route": "both", "facts": ["6", "3"]}
+{"q": "What's the weather in Kochi?", "route": "other", "facts": []}
+{"q": "Write me a poem about biryani.", "route": "other", "facts": []}

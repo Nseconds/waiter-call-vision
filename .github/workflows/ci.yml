@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install numpy opencv-python-headless requests pytest httpx
+          pip install -r copilot/requirements.txt
+      - name: CCTV rules and dispatch tests
+        run: pytest -q tests
+      - name: Service Copilot tests
+        run: pytest -q copilot/tests
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Service Copilot image
+        run: docker build -t service-copilot ./copilot
+      - name: Start it and check /health
+        run: |
+          docker run -d --name copilot -p 8000:8000 service-copilot
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && exit 0; sleep 2; done
+          docker logs copilot; exit 1

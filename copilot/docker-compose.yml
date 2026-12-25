@@ -1,0 +1,16 @@
+services:
+  copilot:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      EVENTS_FILE: /data/events.jsonl      # the CCTV app's output/events.jsonl
+      USAGE_LOG: /data/usage.jsonl
+    volumes:
+      - ./sample_data/shift_events.jsonl:/data/events.jsonl:ro   # replace with ../cctv/output/events.jsonl for live data
+      - copilot-data:/data
+    restart: unless-stopped
+
+volumes:
+  copilot-data:

@@ -1,0 +1,9 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+langgraph>=0.2
+langchain-core>=0.3
+langchain-google-genai>=2.0
+langchain-pinecone>=0.2
+pinecone>=5.0
+pandas>=2.2

@@ -41,7 +41,8 @@ def load_config(path: str | None, n: int, w: int, h: int, args) -> tuple:
     if path:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-    rules = Rules(**{**data.get("rules", {}), "unattended_minutes": args.threshold / 60})
+    rules = Rules(**{**data.get("rules", {}), "unattended_minutes": args.threshold / 60,
+                     "revisit_minutes": getattr(args, "revisit_minutes", 15)})
     staff = StaffRules(**data.get("staff", {}))
 
     def zones(items, margin):
@@ -140,9 +141,9 @@ def observations(frame: np.ndarray, boxes: np.ndarray, kps: np.ndarray, ids, rul
 
 def draw(frame: np.ndarray, svc: Service, people: dict, boxes, kps, ids, log: list[str], t: float) -> np.ndarray:
     h, w = frame.shape[:2]
-    unatt = svc.r.unattended_minutes * 60
+    unatt, revisit = svc.r.unattended_minutes * 60, svc.r.revisit_minutes * 60
     for tb in svc.tables.values():
-        st = tb.status(t, unatt)
+        st = tb.status(t, unatt, revisit)
         col = COLOURS[st]
         pts = tb.zone.poly.astype(np.int32)
         if st == "CALLING" and int(t * 2.5) % 2 == 0:
@@ -174,8 +175,8 @@ def draw(frame: np.ndarray, svc: Service, people: dict, boxes, kps, ids, log: li
     cv2.putText(panel, "KITCHEN BOARD", (14, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (17, 21, 24), 2)
     y = 60
     order = {"CALLING": 0, "WAITING": 1, "SEATED": 2, "FREE": 3}
-    for tb in sorted(svc.tables.values(), key=lambda tb: order[tb.status(t, unatt)]):
-        st, wait = tb.status(t, unatt), tb.wait(t)
+    for tb in sorted(svc.tables.values(), key=lambda tb: order[tb.status(t, unatt, revisit)]):
+        st, wait = tb.status(t, unatt, revisit), tb.wait(t)
         cv2.rectangle(panel, (10, y), (290, y + 46), COLOURS[st], -1)
         cv2.rectangle(panel, (10, y), (290, y + 46), (17, 21, 24), 2)
         cv2.putText(panel, f"TABLE {tb.zone.name}  {st}", (20, y + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (17, 21, 24), 2)
@@ -199,6 +200,7 @@ def main() -> None:
     ap.add_argument("--tables", type=int, default=3, help="number of tables when --zones is not given (auto grid)")
     ap.add_argument("--wait-minutes", type=float, default=5, help="alert when seated customers wait this long with no waiter visit")
     ap.add_argument("--threshold", type=float, help="same as --wait-minutes, in seconds (older option)")
+    ap.add_argument("--revisit-minutes", type=float, default=15, help="after the order is taken: alert if no waiter checks back for this long")
     ap.add_argument("--model", default="yolov8n-pose.pt", help="Ultralytics pose model (n is fastest; s/m are more accurate)")
     ap.add_argument("--conf", type=float, default=0.35)
     ap.add_argument("--imgsz", type=int, default=1280, help="pose model input size; 1280 finds far-away guests, 640 is faster")
