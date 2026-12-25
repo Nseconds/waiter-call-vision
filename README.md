@@ -1,5 +1,7 @@
 # Waiter Call Vision
 
+[![CI](https://github.com/Nseconds/waiter-call-vision/actions/workflows/ci.yml/badge.svg)](https://github.com/Nseconds/waiter-call-vision/actions/workflows/ci.yml)
+
 Uses a restaurant's existing CCTV to spot **customers waiting at a table with no waiter**. When guests have been seated for a set time (default 5 minutes) and no waiter has come, staff get an alert such as:
 
 > ⚠️ Table 3: 4 customers waiting 6 min 10 s. Order not taken yet, no waiter has visited.
