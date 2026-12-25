@@ -151,6 +151,31 @@ A typical n8n flow: **Webhook** node → **IF** `kind` is `unattended` → **Wha
 
 **Telegram setup (once):** create a bot with @BotFather and copy its token; each waiter sends `/start` to the bot and their chat id goes into `zones.json` with their sections. The token stays in an environment variable, never in a file that is committed.
 
+## n8n workflow
+
+The n8n workflow ([`n8n/waiter-alerts.workflow.json`](../n8n/waiter-alerts.workflow.json), 14 nodes) keeps a log of every alert in Google Sheets, escalates to the manager when customers have waited 10 minutes or more, and sends the manager a service report every night. Waiters still get their own alerts straight from the app.
+
+```mermaid
+flowchart LR
+    subgraph F1["1. Every alert the CCTV app sends"]
+      wh(["Waiter alert webhook"]) --> st["Settings"] --> pr["Prepare event (Code)"]
+      pr --> log[("Log to Google Sheets")]
+      pr --> cw{"Customers waiting?"}
+      cw -- true --> tl{"Waiting too long? 10 min"}
+      tl -- true --> esc["Escalate to manager (Telegram)"]
+      tl -- false --> no["No escalation needed"]
+    end
+    subgraph F2["2. Every night at 23:00"]
+      sc(["Schedule trigger"]) --> rs["Report settings"] --> rd[("Read today's events")] --> bd["Build service report (Code)"] --> sd["Send daily report (Telegram)"]
+    end
+```
+
+**Flow 1, every alert:** the webhook receives the alert; Settings holds the manager chat id, sheet URL and 10-minute limit; Prepare event makes one clean row (time, table, kind, customers, wait in minutes, order taken); the row is appended to the *Events* sheet; only *unattended* and *reminder* alerts go on; at 10 minutes or more the manager gets "🚨 Escalation: ... Their order has still not been taken."
+
+**Flow 2, every night:** today's rows are read back and counted per table (waiting alerts, alerts before the order was taken, hand calls, resolved, longest wait), longest waits first, and sent to the manager on Telegram.
+
+Set-up steps: [n8n/README.md](../n8n/README.md). Both code nodes were run on sample alerts; the workflow has not yet been run inside n8n.
+
 ## Settings, results and limits
 
 ### Main settings

@@ -38,6 +38,8 @@ In the window: press **1–9** to mark a table served, **q** to quit. Options: `
 
 `zones.example.json` shows table rectangles or polygons, staff-only areas and every timing rule. For Telegram set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (never in a committed file).
 
+An n8n workflow that logs every alert to Google Sheets, escalates long waits to the manager and sends a nightly report is in [`n8n/`](n8n/README.md).
+
 Webhook payload: `{"kind": "call" | "call_reminder" | "unattended" | "reminder" | "resolved", "table": 2, "name": "2", "wait_seconds": 374.2, "guests": 3, "order_taken": false, "message": "...", "time": 1733500000.0}`
 
 ## Which waiter gets the alert

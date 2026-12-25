@@ -1,0 +1,463 @@
+{
+  "name": "Waiter Call Vision: log, escalate, daily report",
+  "nodes": [
+    {
+      "id": "efab749c-fc74-50c1-802e-a2da96cf0dee",
+      "name": "Waiter alert webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waiter-alert",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "ac60bf14-56be-5a29-9dcc-c93ea43c55f5"
+    },
+    {
+      "id": "a1dfcf87-4edc-5ae8-b2d5-225000ceaf6c",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "managerChatId",
+              "value": "REPLACE_WITH_MANAGER_CHAT_ID",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "sheetUrl",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_URL",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "escalateAfterMinutes",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7ff71192-cee8-5519-8723-55eaa78d4dac",
+      "name": "Prepare event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Code node \"Prepare event\": the Waiter Call Vision alert, flattened for the log and the messages.\nreturn $input.all().map(item => {\n  const e = item.json.body ?? item.json;\n  const waitMin = Math.round((Number(e.wait_seconds) || 0) / 6) / 10;   // one decimal\n  return { json: {\n    time: new Date((Number(e.time) || Date.now() / 1000) * 1000).toISOString(),\n    table: String(e.name ?? e.table ?? ''),\n    kind: String(e.kind ?? ''),\n    guests: Number(e.guests) || 0,\n    wait_min: waitMin,\n    order_taken: e.order_taken === true ? 'yes' : 'no',\n    message: String(e.message ?? ''),\n  } };\n});"
+      }
+    },
+    {
+      "id": "ee05fd22-57fd-5b94-ba92-6ce28335f0f6",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        -120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.sheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Events",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "c7fa70b1-91c7-5e88-863b-eec0908345f5",
+      "name": "Customers waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c778d7ba-525b-5f38-bda4-2ba7cfa33f80",
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "unattended",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "df62aa8f-13c7-5cb8-b4be-7abe1fe158d1",
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "reminder",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "29341347-df50-5433-b034-e366aacf205b",
+      "name": "Waiting too long?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "12819bde-aa4c-5596-b0b8-e9145a7a7eb7",
+              "leftValue": "={{ $json.wait_min }}",
+              "rightValue": "={{ $('Settings').first().json.escalateAfterMinutes }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0d39781a-3a36-5923-802a-ceb0bbed1fb0",
+      "name": "Escalate to manager",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        60
+      ],
+      "parameters": {
+        "chatId": "={{ $('Settings').first().json.managerChatId }}",
+        "text": "=🚨 Escalation: {{ $json.message }}\n{{ $json.order_taken === 'no' ? 'Their order has still not been taken.' : '' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "id": "f29e7e8a-971e-5f3e-b81f-989d815ebb5c",
+      "name": "No escalation needed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "83e47ba8-cd3c-5273-bf22-b9e89bdec0d7",
+      "name": "Every night at 23:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 23
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c986cbec-9109-548a-9aac-f7788d036de1",
+      "name": "Report settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        420
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "managerChatId",
+              "value": "REPLACE_WITH_MANAGER_CHAT_ID",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "sheetUrl",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_URL",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c0656e17-e646-5a63-86b3-51f5394975e1",
+      "name": "Read today's events",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        420
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Events",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b944b79a-a811-5bdc-b730-e7e0984e7784",
+      "name": "Build service report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        420
+      ],
+      "parameters": {
+        "jsCode": "// Code node \"Build service report\": today's events -> one message for the manager.\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = $input.all().map(i => i.json).filter(r => String(r.time).slice(0, 10) === today);\nconst tables = {};\nfor (const r of rows) {\n  const t = tables[r.table] ??= { alerts: 0, calls: 0, resolved: 0, longest: 0, noOrder: 0 };\n  if (r.kind === 'unattended') { t.alerts += 1; if (r.order_taken === 'no') t.noOrder += 1; }\n  if (r.kind === 'call') t.calls += 1;\n  if (r.kind === 'resolved') t.resolved += 1;\n  t.longest = Math.max(t.longest, Number(r.wait_min) || 0);\n}\nconst names = Object.keys(tables).sort((a, b) => tables[b].longest - tables[a].longest);\nconst total = k => names.reduce((s, n) => s + tables[n][k], 0);\nconst lines = names.slice(0, 10).map(n => {\n  const t = tables[n];\n  return `Table ${n}: ${t.alerts} waiting alerts (${t.noOrder} before the order), ${t.calls} hand calls, longest wait ${t.longest} min`;\n});\nconst text = rows.length === 0\n  ? `Service report ${today}: no alerts today.`\n  : [`Service report ${today}`,\n     `${total('alerts')} waiting alerts, ${total('noOrder')} with the order not taken, ${total('calls')} hand calls, ${total('resolved')} resolved.`,\n     '', ...lines].join('\\n');\nreturn [{ json: { text } }];"
+      }
+    },
+    {
+      "id": "2d2437a5-4764-5654-893d-56047d694a88",
+      "name": "Send daily report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        420
+      ],
+      "parameters": {
+        "chatId": "={{ $('Report settings').first().json.managerChatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "id": "c2d68c25-99c5-5dc7-b701-6a2553561438",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 200,
+        "content": "## Waiter Call Vision → n8n\nThe CCTV app POSTs every alert here (`--webhook https://<n8n>/webhook/waiter-alert`).\nTop: log every event to Google Sheets; if customers have waited past `escalateAfterMinutes`, message the manager.\nBottom: every night, read today's events and send the manager a service report.\nWaiters get their own alerts from the app itself (dispatch by section, 'I'm going' button)."
+      }
+    }
+  ],
+  "connections": {
+    "Waiter alert webhook": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare event": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Customers waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customers waiting?": {
+      "main": [
+        [
+          {
+            "node": "Waiting too long?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Waiting too long?": {
+      "main": [
+        [
+          {
+            "node": "Escalate to manager",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No escalation needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every night at 23:00": {
+      "main": [
+        [
+          {
+            "node": "Report settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report settings": {
+      "main": [
+        [
+          {
+            "node": "Read today's events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read today's events": {
+      "main": [
+        [
+          {
+            "node": "Build service report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build service report": {
+      "main": [
+        [
+          {
+            "node": "Send daily report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false
+}
