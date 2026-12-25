@@ -83,3 +83,30 @@ def test_fair_load_prefers_waiter_with_fewer_tasks():
     d.waiters["Fathima"].tasks_today = 5
     t = d.alert(3, "Table 3 waiting", 0)
     assert t.offered_to == ["Rahul"]
+
+
+def test_demo_phones_show_alerts_and_pass_taps_to_dispatcher():
+    import urllib.parse
+    import urllib.request
+    from demo_phones import DUMMY_WAITERS, MANAGER, DemoPhones
+    phones = DemoPhones({w["chat_id"]: w["name"] for w in DUMMY_WAITERS}, port=8799)
+    ws = [Waiter(w["name"], w["chat_id"], w["sections"]) for w in DUMMY_WAITERS]
+    d = Dispatcher(ws, {"1": "A"}, phones, MANAGER)
+    task = d.alert(1, "Table 1: 3 customers waiting", 0)
+    page = urllib.request.urlopen("http://127.0.0.1:8799/").read().decode()
+    assert "Table 1: 3 customers waiting" in page and "going" in page
+    data = urllib.parse.urlencode({"chat": "demo-arun", "task": task.id}).encode()
+    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8799/", data=data))
+    d.tick(1)
+    assert d.waiters["Arun"].task == task.id
+
+
+def test_demo_auto_accept():
+    import time as _t
+    from demo_phones import DUMMY_WAITERS, MANAGER, DemoPhones
+    phones = DemoPhones({w["chat_id"]: w["name"] for w in DUMMY_WAITERS}, auto_accept=0.05, serve=False)
+    d = Dispatcher([Waiter(w["name"], w["chat_id"], w["sections"]) for w in DUMMY_WAITERS], {"1": "A"}, phones, MANAGER)
+    task = d.alert(1, "Table 1 waiting", 0)
+    _t.sleep(0.1)
+    d.tick(1)
+    assert d.waiters["Arun"].task == task.id

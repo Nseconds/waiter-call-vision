@@ -48,6 +48,13 @@ Register the waiters once in `zones.json`: name, their Telegram chat id (each wa
 
 The camera cannot tell which waiter is which (no faces, no uniforms), so busy/free comes from the waiters' own taps, and "someone reached the table" from the camera. Without `TELEGRAM_BOT_TOKEN` the messages are printed to the console for testing.
 
+**Try it with dummy waiters (no Telegram needed):**
+```bash
+python waiter_call.py --source dining.mp4 --show --demo-waiters                  # open http://localhost:8765
+python waiter_call.py --source dining.mp4 --headless --demo-waiters --auto-accept 5   # waiters tap by themselves
+```
+Three dummy waiters (Arun: section A, Fathima: section B, Rahul: both) and a manager each get a phone screen on a local web page, with the same messages and "I'm going" button as Telegram. Tables without a section are split A/B automatically.
+
 ## Run the browser demo
 ```bash
 cd web
@@ -61,7 +68,7 @@ The YOLOv8n-pose model (`web/public/models/yolov8n-pose.onnx`, 13.5 MB) runs in 
 - Python and browser versions of the classifier give the same answer (299 of 300 test people identical; 1 tiny rounding difference).
 - Browser demo: builds, loads both models, processes photos and video with no errors.
 
-- Guest/staff and table rules: 18 automated tests (11 table rules with synthetic people, 7 waiter dispatch) (`pytest tests`): seating, walking past, the "order not taken" alert and the later "waiting again" alert, reminders and resolved, hand-raise calls, a waiter waving is not a call, staff detection, events and webhook.
+- Guest/staff and table rules: 20 automated tests (11 table rules with synthetic people, 9 waiter dispatch including the dummy phones) (`pytest tests`): seating, walking past, the "order not taken" alert and the later "waiting again" alert, reminders and resolved, hand-raise calls, a waiter waving is not a call, staff detection, events and webhook.
 - Full pipeline on a 36 s third-party office CCTV clip (not included in this repo) (2 zones, 1280 px): both zones became occupied, both raised hands became calls with reminders and photo snapshots. The clip has no waiter, so the auto-served step was tested only by the rule tests.
 
 ## Accuracy on real CCTV images

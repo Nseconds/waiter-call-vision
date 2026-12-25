@@ -58,18 +58,28 @@ def load_config(path: str | None, n: int, w: int, h: int, args) -> tuple:
     return zones(tables, rules.service_margin), zones(data.get("staff_areas", []), 0), rules, staff, data, tables
 
 
-def make_dispatcher(data: dict, tables: list) -> Dispatcher | None:
-    """Waiters and sections from the zones file. Telegram if TELEGRAM_BOT_TOKEN is set, else console."""
+def make_dispatcher(data: dict, tables: list, args) -> Dispatcher | None:
+    """Waiters and sections from the zones file. --demo-waiters: dummy waiters on local phone pages.
+    Otherwise Telegram if TELEGRAM_BOT_TOKEN is set, else console."""
     import os
-    if not data.get("waiters"):
+    sections = {str(t["id"]): str(t.get("section", "")) for t in tables}
+    manager = str(data["manager_chat_id"]) if data.get("manager_chat_id") else None
+    waiter_cfg = data.get("waiters")
+    if args.demo_waiters:
+        from demo_phones import DUMMY_WAITERS, MANAGER, DemoPhones
+        waiter_cfg = DUMMY_WAITERS
+        if not any(sections.values()):   # no sections in the zones file: alternate A / B
+            sections = {k: "AB"[i % 2] for i, k in enumerate(sections)}
+        tx = DemoPhones({w["chat_id"]: w["name"] for w in waiter_cfg}, args.phones_port, args.auto_accept)
+        manager = MANAGER
+    elif not waiter_cfg:
         return None
+    else:
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        tx = TelegramTransport(token) if token else ConsoleTransport()
     waiters = [Waiter(w["name"], str(w["chat_id"]), [str(x) for x in w.get("sections", [])], w.get("on_shift", True))
-               for w in data["waiters"]]
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-    tx = TelegramTransport(token) if token else ConsoleTransport()
-    return Dispatcher(waiters, {str(t["id"]): str(t.get("section", "")) for t in tables}, tx,
-                      str(data["manager_chat_id"]) if data.get("manager_chat_id") else None,
-                      float(data.get("rules", {}).get("escalate_seconds", 60)))
+               for w in waiter_cfg]
+    return Dispatcher(waiters, sections, tx, manager, float(data.get("rules", {}).get("escalate_seconds", 60)))
 
 
 TASK_START = {"call", "unattended"}
@@ -195,6 +205,9 @@ def main() -> None:
     ap.add_argument("--rule", action="store_true", help="use the old hand-written rule instead of the learned model")
     ap.add_argument("--webhook", help="POST alerts as JSON to this URL (e.g. an n8n webhook)")
     ap.add_argument("--telegram", action="store_true", help="send alerts with a snapshot to Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)")
+    ap.add_argument("--demo-waiters", action="store_true", help="3 dummy waiters with phone screens at http://localhost:8765 (no Telegram)")
+    ap.add_argument("--auto-accept", type=float, help="with --demo-waiters: dummy waiters tap 'I'm going' after about N seconds")
+    ap.add_argument("--phones-port", type=int, default=8765)
     ap.add_argument("--branch", default="", help="restaurant/branch name shown in alerts")
     ap.add_argument("--out", default="output", help="folder for events.jsonl, summary.json and alert snapshots")
     ap.add_argument("--show", action="store_true", help="show the camera + kitchen board window")
@@ -222,7 +235,7 @@ def main() -> None:
     step = max(1, round(fps / args.process_fps)) if is_file else 1
     w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     tables, staff_areas, rules, staff, data, table_cfg = load_config(args.zones, args.tables, w, h, args)
-    dispatcher = make_dispatcher(data, table_cfg)
+    dispatcher = make_dispatcher(data, table_cfg, args)
     if dispatcher:
         print(f"Dispatching alerts to {len(dispatcher.waiters)} waiters by section.", flush=True)
     people_state = People(rules, staff, tables, staff_areas)
