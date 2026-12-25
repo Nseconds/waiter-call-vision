@@ -49,6 +49,7 @@ class Rules:
     call_reminder_seconds: float = 60.0
     unattended_minutes: float = 5.0
     reminder_minutes: float = 5.0
+    escalate_seconds: float = 60.0    # used by dispatch.py: re-offer an alert nobody accepted
 
 
 @dataclass

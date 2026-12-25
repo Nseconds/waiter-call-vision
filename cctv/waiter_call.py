@@ -25,7 +25,8 @@ import time
 import cv2
 import numpy as np
 
-from alerts import Notifier
+from alerts import Notifier, message
+from dispatch import ConsoleTransport, Dispatcher, TelegramTransport, Waiter
 from service import Observation, People, Role, Rules, Service, StaffRules, Zone
 
 # COCO keypoint ids
@@ -54,7 +55,38 @@ def load_config(path: str | None, n: int, w: int, h: int, args) -> tuple:
     cols = -(-n // rows)
     tables = data.get("tables") or [{"id": i + 1, "x": (i % cols) / cols, "y": (i // cols) / rows,
                                      "w": 1 / cols, "h": 1 / rows} for i in range(n)]
-    return zones(tables, rules.service_margin), zones(data.get("staff_areas", []), 0), rules, staff
+    return zones(tables, rules.service_margin), zones(data.get("staff_areas", []), 0), rules, staff, data, tables
+
+
+def make_dispatcher(data: dict, tables: list) -> Dispatcher | None:
+    """Waiters and sections from the zones file. Telegram if TELEGRAM_BOT_TOKEN is set, else console."""
+    import os
+    if not data.get("waiters"):
+        return None
+    waiters = [Waiter(w["name"], str(w["chat_id"]), [str(x) for x in w.get("sections", [])], w.get("on_shift", True))
+               for w in data["waiters"]]
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    tx = TelegramTransport(token) if token else ConsoleTransport()
+    return Dispatcher(waiters, {str(t["id"]): str(t.get("section", "")) for t in tables}, tx,
+                      str(data["manager_chat_id"]) if data.get("manager_chat_id") else None,
+                      float(data.get("rules", {}).get("escalate_seconds", 60)))
+
+
+TASK_START = {"call", "unattended"}
+TASK_REPEAT = {"call_reminder", "reminder"}
+TASK_END = {"resolved", "served", "empty"}
+
+
+def route(dispatcher: Dispatcher | None, events, notify: Notifier, t: float) -> None:
+    if dispatcher is None:
+        return
+    photos = {(s["table"], s["kind"], s["t"]): s.get("snapshot") for s in notify.sent}
+    for e in events:
+        k = e.kind.value
+        if k in TASK_START | TASK_REPEAT:
+            dispatcher.alert(e.table_id, message(e, notify.branch), t, photos.get((e.table_id, k, round(e.t, 1))))
+        elif k in TASK_END:
+            dispatcher.resolved(e.table_id, t)
 
 
 def hand_raised_rule(kp: np.ndarray, box: np.ndarray) -> bool:
@@ -189,10 +221,13 @@ def main() -> None:
     fps = cap.get(cv2.CAP_PROP_FPS) or 15
     step = max(1, round(fps / args.process_fps)) if is_file else 1
     w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    tables, staff_areas, rules, staff = load_config(args.zones, args.tables, w, h, args)
+    tables, staff_areas, rules, staff, data, table_cfg = load_config(args.zones, args.tables, w, h, args)
+    dispatcher = make_dispatcher(data, table_cfg)
+    if dispatcher:
+        print(f"Dispatching alerts to {len(dispatcher.waiters)} waiters by section.", flush=True)
     people_state = People(rules, staff, tables, staff_areas)
     svc = Service(tables, rules)
-    notify = Notifier(args.webhook, args.telegram, args.branch, args.out)
+    notify = Notifier(args.webhook, args.telegram and dispatcher is None, args.branch, args.out)
     writer, frames, t0, t = None, 0, time.time(), 0.0
     people, boxes, kps, ids = {}, np.zeros((0, 4)), np.zeros((0, 17, 3)), np.zeros(0)
     print(f"Watching {args.source}: {len(tables)} tables, {len(staff_areas)} staff areas, unattended alert after {args.threshold:.0f}s.", flush=True)
@@ -216,7 +251,10 @@ def main() -> None:
             events = svc.update(people, t)
             if events:
                 notify.handle(events, frame)
-        out = draw(frame, svc, people, boxes, kps, ids, notify.log, t)
+                route(dispatcher, events, notify, t)
+        if dispatcher:
+            dispatcher.tick(t)
+        out = draw(frame, svc, people, boxes, kps, ids, (dispatcher.status() if dispatcher else []) + notify.log, t)
         if args.save:
             if writer is None:
                 writer = cv2.VideoWriter(args.save, cv2.VideoWriter_fourcc(*"mp4v"), fps, (out.shape[1], out.shape[0]))
@@ -227,7 +265,9 @@ def main() -> None:
             if key == ord("q"):
                 break
             if ord("1") <= key <= ord("9"):
-                notify.handle(svc.serve(key - ord("0"), t))
+                ev = svc.serve(key - ord("0"), t)
+                notify.handle(ev)
+                route(dispatcher, ev, notify, t)
         if args.max_frames and frames >= args.max_frames:
             break
 

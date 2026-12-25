@@ -38,6 +38,16 @@ In the window: press **1–9** to mark a table served, **q** to quit. Options: `
 
 Webhook payload: `{"kind": "call" | "call_reminder" | "unattended" | "reminder" | "resolved", "table": 2, "name": "2", "wait_seconds": 374.2, "guests": 3, "order_taken": false, "message": "...", "time": 1733500000.0}`
 
+## Which waiter gets the alert
+Register the waiters once in `zones.json`: name, their Telegram chat id (each waiter sends `/start` to the restaurant's bot once) and the **sections** they cover. Every table gets a section.
+
+- An alert goes to a **free** waiter of that table's section. If they are all busy, it goes to any free waiter. If nobody is free, it goes to the whole section and the manager. Among free waiters, the one with the fewest tables today gets it.
+- The waiter taps **"🏃 I'm going"** on the message and becomes **busy**. A second waiter who taps is told someone is already going.
+- If nobody taps within `escalate_seconds` (default 60), the alert moves to the next free waiter and the manager is told.
+- When the camera sees staff reach the table (or the board key is pressed), the task closes, the waiter gets "✅ done, you're free" and can receive the next alert.
+
+The camera cannot tell which waiter is which (no faces, no uniforms), so busy/free comes from the waiters' own taps, and "someone reached the table" from the camera. Without `TELEGRAM_BOT_TOKEN` the messages are printed to the console for testing.
+
 ## Run the browser demo
 ```bash
 cd web
@@ -51,7 +61,7 @@ The YOLOv8n-pose model (`web/public/models/yolov8n-pose.onnx`, 13.5 MB) runs in 
 - Python and browser versions of the classifier give the same answer (299 of 300 test people identical; 1 tiny rounding difference).
 - Browser demo: builds, loads both models, processes photos and video with no errors.
 
-- Guest/staff and table rules: 11 automated tests with synthetic people (`pytest tests`): seating, walking past, the "order not taken" alert and the later "waiting again" alert, reminders and resolved, hand-raise calls, a waiter waving is not a call, staff detection, events and webhook.
+- Guest/staff and table rules: 18 automated tests (11 table rules with synthetic people, 7 waiter dispatch) (`pytest tests`): seating, walking past, the "order not taken" alert and the later "waiting again" alert, reminders and resolved, hand-raise calls, a waiter waving is not a call, staff detection, events and webhook.
 - Full pipeline on a 36 s third-party office CCTV clip (not included in this repo) (2 zones, 1280 px): both zones became occupied, both raised hands became calls with reminders and photo snapshots. The clip has no waiter, so the auto-served step was tested only by the rule tests.
 
 ## Accuracy on real CCTV images
