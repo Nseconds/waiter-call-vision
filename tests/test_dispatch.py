@@ -110,3 +110,11 @@ def test_demo_auto_accept():
     _t.sleep(0.1)
     d.tick(1)
     assert d.waiters["Arun"].task == task.id
+
+
+def test_tapping_twice_does_not_count_twice():
+    d, tx = make()
+    t = d.alert(1, "Table 1 waiting", 0)
+    d.accept("1", t.id, 1)
+    assert d.accept("1", t.id, 2) == "Table 1 is already yours."
+    assert d.waiters["Arun"].tasks_today == 1

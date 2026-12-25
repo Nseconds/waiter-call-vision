@@ -209,6 +209,8 @@ The model also has a ROC AUC of 0.94. The pose model finds 85% of the people who
 
 **Full run:** on a 36-second CCTV clip at 1280 px, both table zones were occupied, both raised hands became calls with reminders and photos, and each alert reached the right section’s dummy waiter.
 
+**Real restaurant CCTV test:** Real restaurant CCTV, 59 s, 5 table zones, wait limit 30 s (25 Dec 2026): tables 1, 2 and 4 got "order not taken yet" alerts at 30 s; staff at the bar were recognised as staff; alerts went to the right section's dummy waiter and one escalated to the next waiter and the manager. Problems: tables 3 and 5 (one guest, and a far table) were missed, customers were undercounted (about 6 at table 2, counted 3–4), and one hand-raise call was a false alarm (a hand holding a phone near the face). No waiter visited a table in the clip, so the auto-clear was not tested on video.
+
 ### Limits
 
 - The hand-raise model was trained on **classroom** CCTV, not restaurant footage; accuracy in a restaurant is not measured yet.

@@ -185,6 +185,7 @@ def draw(frame: np.ndarray, svc: Service, people: dict, boxes, kps, ids, log: li
                         cv2.FONT_HERSHEY_SIMPLEX, 0.42, (17, 21, 24), 1)
         y += 56
     for line in log[:6]:
+        line = line.encode("ascii", "ignore").decode().replace("  ", " ")  # OpenCV fonts cannot draw emoji
         cv2.putText(panel, line[:42], (14, y + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (60, 60, 60), 1)
         y += 16
     cv2.putText(panel, "keys 1-9: served | q: quit", (14, h - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (60, 60, 60), 1)

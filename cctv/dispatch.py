@@ -116,6 +116,8 @@ class Dispatcher:
         task = next((x for x in self.tasks.values() if x.id == task_id), None)
         if w is None or task is None or task.done:
             return "This table is already handled."
+        if task.accepted_by == w.name:
+            return f"Table {task.table} is already yours."
         if task.accepted_by and task.accepted_by != w.name:
             return f"{task.accepted_by} is already going to Table {task.table}."
         if w.task and w.task != task.id:

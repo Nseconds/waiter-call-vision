@@ -74,6 +74,7 @@ The YOLOv8n-pose model (`web/public/models/yolov8n-pose.onnx`, 13.5 MB) runs in 
 
 - Guest/staff and table rules: 20 automated tests (11 table rules with synthetic people, 9 waiter dispatch including the dummy phones) (`pytest tests`): seating, walking past, the "order not taken" alert and the later "waiting again" alert, reminders and resolved, hand-raise calls, a waiter waving is not a call, staff detection, events and webhook.
 - Full pipeline on a 36 s third-party office CCTV clip (not included in this repo) (2 zones, 1280 px): both zones became occupied, both raised hands became calls with reminders and photo snapshots. The clip has no waiter, so the auto-served step was tested only by the rule tests.
+- Real restaurant CCTV, 59 s, 5 table zones, wait limit 30 s (25 Dec 2026): tables 1, 2 and 4 got "order not taken yet" alerts at 30 s; staff at the bar were recognised as staff; alerts went to the right section's dummy waiter and one escalated to the next waiter and the manager. Problems: tables 3 and 5 (one guest, and a far table) were missed, customers were undercounted (about 6 at table 2, counted 3–4), and one hand-raise call was a false alarm (a hand holding a phone near the face). No waiter visited a table in the clip, so the auto-clear was not tested on video.
 
 ## Accuracy on real CCTV images
 
