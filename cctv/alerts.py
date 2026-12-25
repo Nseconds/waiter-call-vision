@@ -27,12 +27,18 @@ from service import ALERT_KINDS, Event, Kind
 def message(e: Event, branch: str = "") -> str:
     m, s = divmod(int(e.wait_seconds), 60)
     where = f"{branch + ' · ' if branch else ''}Table {e.table_name}"
+    people = f"{e.guests} customer{'s' if e.guests != 1 else ''}"
+    waited = f"{m} min {s:02d} s"
+    if e.kind in (Kind.UNATTENDED, Kind.REMINDER):
+        head = "⚠️" if e.kind is Kind.UNATTENDED else "⏰ Still waiting:"
+        if not e.order_taken:
+            return f"{head} {where}: {people} waiting {waited}. Order not taken yet, no waiter has visited."
+        return f"{head} {where}: {people} waiting {waited} since a waiter last visited."
     return {
-        Kind.CALL: f"🙋 {where} is calling a waiter (hand raised)",
-        Kind.CALL_REMINDER: f"🙋 {where} still calling, {m}m {s:02d}s",
-        Kind.UNATTENDED: f"⚠️ {where} unattended: {e.guests} guest(s) waiting {m}m {s:02d}s with no staff visit",
-        Kind.REMINDER: f"⏰ {where} still unattended, {m}m {s:02d}s",
-        Kind.RESOLVED: f"✅ {where} attended after {m}m {s:02d}s",
+        Kind.CALL: f"🙋 {where} is calling a waiter (hand raised), {people}" + ("" if e.order_taken else ", order not taken yet"),
+        Kind.CALL_REMINDER: f"🙋 {where} still calling, {waited}",
+        Kind.RESOLVED: f"✅ {where} attended after {waited}",
+        Kind.SERVED: f"{where}: waiter visited" + ("" if e.order_taken else " (order taken)"),
     }.get(e.kind, f"{where}: {e.kind.value}")
 
 

@@ -9,8 +9,8 @@ zones in frame fractions, and no shapely dependency.
 
 People
   CUSTOMER  sits: inside a table zone, nearly still, squat (sitting) box, for seat_seconds.
-  STAFF     uniform colour, time in a staff-only area, stopping at several tables without
-            sitting, or a manual track id. Sticky for the life of the track.
+  STAFF     time in a staff-only area (bar, kitchen door), stopping at several tables
+            without sitting, or a manual track id. Sticky for the life of the track.
 
 Tables
   EMPTY --(customer seated, or a hand raised in the zone)--> OCCUPIED --(nobody seated
@@ -18,7 +18,8 @@ Tables
   CALL        a non-staff person in the zone raises a hand for raise_seconds
   SERVED      staff stays in the service area (zone grown by service_margin) for
               service_seconds: clears the call and restarts the wait timer
-  UNATTENDED  occupied with no service for unattended_minutes, then REMINDER
+  UNATTENDED  guests seated with no staff visit for unattended_minutes (first time: their
+              order has not been taken), then REMINDER every reminder_minutes
   RESOLVED    staff arrived while an alert or call was open
 """
 from __future__ import annotations
@@ -53,9 +54,6 @@ class Rules:
 @dataclass
 class StaffRules:
     track_ids: list[int] = field(default_factory=list)
-    uniform_hsv_ranges: list = field(default_factory=list)   # e.g. black shirts [[[0,0,0],[180,255,60]]]
-    uniform_min_fraction: float = 0.45
-    uniform_min_samples: int = 5
     staff_area_seconds: float = 4.0
     tables_visited: int = 3
     visit_window_seconds: float = 300.0
@@ -94,7 +92,6 @@ class Observation:
     box_height: float
     aspect: float                         # box height / width
     hand_up: bool = False
-    uniform_fraction: float | None = None
 
 
 @dataclass
@@ -117,8 +114,6 @@ class Person:
     seated_last_in: float = 0.0
     hand_up: bool = False
     hand_since: float | None = None
-    uniform_hits: int = 0
-    uniform_samples: int = 0
     staff_area_time: float = 0.0
     near_table: object = None
     near_since: float = 0.0
@@ -128,23 +123,6 @@ class Person:
     def is_staff(self) -> bool:
         return self.role is Role.STAFF
 
-
-def uniform_fraction(frame: np.ndarray, xyxy, hsv_ranges) -> float | None:
-    """Share of the torso (middle of the box, 20-50% down) matching the uniform colour."""
-    if not hsv_ranges:
-        return None
-    x1, y1, x2, y2 = (int(v) for v in xyxy)
-    w, h = x2 - x1, y2 - y1
-    H, W = frame.shape[:2]
-    tx1, tx2 = max(x1 + w // 4, 0), min(x2 - w // 4, W)
-    ty1, ty2 = max(y1 + int(h * 0.2), 0), min(y1 + int(h * 0.5), H)
-    if tx2 - tx1 < 3 or ty2 - ty1 < 3:
-        return None
-    hsv = cv2.cvtColor(frame[ty1:ty2, tx1:tx2], cv2.COLOR_BGR2HSV)
-    mask = np.zeros(hsv.shape[:2], bool)
-    for lo, hi in hsv_ranges:
-        mask |= cv2.inRange(hsv, np.array(lo, np.uint8), np.array(hi, np.uint8)) > 0
-    return float(mask.mean())
 
 
 class People:
@@ -188,11 +166,6 @@ class People:
             p.hand_since = None
         p.hand_up = p.hand_since is not None and t - p.hand_since >= self.r.raise_seconds
 
-        if obs.uniform_fraction is not None:
-            p.uniform_samples += 1
-            p.uniform_hits += obs.uniform_fraction >= self.s.uniform_min_fraction
-            if p.uniform_samples >= self.s.uniform_min_samples and p.uniform_hits / p.uniform_samples >= 0.6:
-                self._make_staff(p, "uniform")
         if any(a.contains(x, y) for a in self.staff_areas.values()):
             p.staff_area_time += step
             if p.staff_area_time >= self.s.staff_area_seconds:
@@ -266,10 +239,11 @@ class Event:
     t: float
     wait_seconds: float = 0.0
     guests: int = 0
+    order_taken: bool = False
 
     def to_dict(self) -> dict:
         return {"kind": self.kind.value, "table": self.table_id, "name": self.table_name, "t": round(self.t, 1),
-                "wait_seconds": round(self.wait_seconds, 1), "guests": self.guests}
+                "wait_seconds": round(self.wait_seconds, 1), "guests": self.guests, "order_taken": self.order_taken}
 
 
 @dataclass
@@ -280,6 +254,7 @@ class Table:
     last_guest_seen: float = 0.0
     last_service: float = 0.0
     guests: int = 0
+    order_taken: bool = False       # first staff visit after the guests sat down
     calling: bool = False
     call_at: float = 0.0
     last_call_alert: float = 0.0
@@ -315,7 +290,7 @@ class Service:
         return self._served(tb, t) if tb else []
 
     def _ev(self, tb: Table, kind: Kind, t: float, wait: float = 0.0) -> Event:
-        return Event(kind, tb.zone.id, tb.zone.name, t, wait, tb.guests)
+        return Event(kind, tb.zone.id, tb.zone.name, t, wait, tb.guests, tb.order_taken)
 
     def _served(self, tb: Table, t: float) -> list[Event]:
         out = []
@@ -326,6 +301,7 @@ class Service:
             out.append(self._ev(tb, Kind.RESOLVED, t, max(tb.wait(t), t - tb.call_at if tb.calling else 0)))
         tb.alert_active = tb.calling = False
         out.append(self._ev(tb, Kind.SERVED, t, tb.wait(t)))
+        tb.order_taken = True
         tb.last_service = t
         return out
 
@@ -347,7 +323,7 @@ class Service:
                     events.append(self._ev(tb, Kind.OCCUPIED, t))
             elif tb.occupied and t - tb.last_guest_seen >= r.empty_seconds:
                 tb.occupied_seconds += tb.last_guest_seen - tb.occupied_since
-                tb.occupied = tb.calling = tb.alert_active = False
+                tb.occupied = tb.calling = tb.alert_active = tb.order_taken = False
                 tb.staff_near.clear()
                 events.append(self._ev(tb, Kind.EMPTY, t))
                 continue
@@ -391,7 +367,7 @@ class Service:
     def summary(self, t: float) -> dict:
         return {str(tid): {"name": tb.zone.name, "state": tb.status(t, self.r.unattended_minutes * 60).lower(),
                            "occupied_seconds": round(tb.occupied_seconds + (t - tb.occupied_since if tb.occupied else 0), 1),
-                           "staff_visits": tb.visits, "hand_raise_calls": tb.calls, "unattended_alerts": tb.alerts,
+                           "order_taken": tb.order_taken, "staff_visits": tb.visits, "hand_raise_calls": tb.calls, "unattended_alerts": tb.alerts,
                            "longest_wait_seconds": round(tb.longest_wait, 1),
                            "longest_call_wait_seconds": round(tb.longest_call_wait, 1)}
                 for tid, tb in self.tables.items()}

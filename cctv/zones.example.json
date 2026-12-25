@@ -1,5 +1,5 @@
 {
-  "_comment": "Zones are fractions of the frame (0..1). Tables: rectangles {x,y,w,h} or polygons {points}. staff_areas: places only staff stand (bar, kitchen door, POS). staff.uniform_hsv_ranges: torso colour of the staff uniform in OpenCV HSV, e.g. black shirts. All rules are optional.",
+  "_comment": "Zones are fractions of the frame (0..1). Tables: rectangles {x,y,w,h} or polygons {points}. staff_areas: places only staff stand (bar, kitchen door, POS). All rules are optional.",
   "tables": [
     { "id": 1, "name": "1", "x": 0.00, "y": 0.35, "w": 0.33, "h": 0.65 },
     { "id": 2, "name": "2", "x": 0.33, "y": 0.35, "w": 0.34, "h": 0.65 },
@@ -9,7 +9,6 @@
     { "id": "bar", "name": "Bar", "x": 0.0, "y": 0.0, "w": 0.25, "h": 0.2 }
   ],
   "staff": {
-    "uniform_hsv_ranges": [[[0, 0, 0], [180, 255, 60]]],
     "tables_visited": 3
   },
   "rules": {

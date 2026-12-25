@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 
 from alerts import Notifier
-from service import Observation, People, Role, Rules, Service, StaffRules, Zone, uniform_fraction
+from service import Observation, People, Role, Rules, Service, StaffRules, Zone
 
 # COCO keypoint ids
 NOSE, L_SH, R_SH, L_WR, R_WR, L_HIP, R_HIP = 0, 5, 6, 9, 10, 11, 12
@@ -92,8 +92,7 @@ def observations(frame: np.ndarray, boxes: np.ndarray, kps: np.ndarray, ids, rul
     for i, b in enumerate(boxes):
         bw, bh = max(b[2] - b[0], 1.0), max(b[3] - b[1], 1.0)
         anchor = ((b[0] + b[2]) / 2, b[1] + bh * rules.anchor_y)
-        out.append(Observation(int(ids[i]), anchor, float(bh), float(bh / bw), hand_raised(kps[i], b),
-                               uniform_fraction(frame, b, staff.uniform_hsv_ranges)))
+        out.append(Observation(int(ids[i]), anchor, float(bh), float(bh / bw), hand_raised(kps[i], b)))
     return out
 
 
@@ -139,7 +138,8 @@ def draw(frame: np.ndarray, svc: Service, people: dict, boxes, kps, ids, log: li
         cv2.rectangle(panel, (10, y), (290, y + 46), (17, 21, 24), 2)
         cv2.putText(panel, f"TABLE {tb.zone.name}  {st}", (20, y + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (17, 21, 24), 2)
         if st != "FREE":
-            cv2.putText(panel, f"{tb.guests} guest(s), no service {int(wait // 60)}:{int(wait % 60):02d}", (20, y + 38),
+            note = "order taken" if tb.order_taken else "ORDER NOT TAKEN"
+            cv2.putText(panel, f"{tb.guests} guest(s) {int(wait // 60)}:{int(wait % 60):02d}  {note}", (20, y + 38),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.42, (17, 21, 24), 1)
         y += 56
     for line in log[:6]:
@@ -154,7 +154,8 @@ def main() -> None:
     ap.add_argument("--source", default="0", help="camera index, video file or RTSP/HTTP stream URL")
     ap.add_argument("--zones", help="JSON file with table zones, staff areas and rules (see zones.example.json)")
     ap.add_argument("--tables", type=int, default=3, help="number of tables when --zones is not given (auto grid)")
-    ap.add_argument("--threshold", type=float, default=300, help="seconds without staff service before an unattended alert")
+    ap.add_argument("--wait-minutes", type=float, default=5, help="alert when seated customers wait this long with no waiter visit")
+    ap.add_argument("--threshold", type=float, help="same as --wait-minutes, in seconds (older option)")
     ap.add_argument("--model", default="yolov8n-pose.pt", help="Ultralytics pose model (n is fastest; s/m are more accurate)")
     ap.add_argument("--conf", type=float, default=0.35)
     ap.add_argument("--imgsz", type=int, default=1280, help="pose model input size; 1280 finds far-away guests, 640 is faster")
@@ -169,6 +170,8 @@ def main() -> None:
     ap.add_argument("--save", help="write the annotated video to this file")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after N frames (testing)")
     args = ap.parse_args()
+    if args.threshold is None:
+        args.threshold = args.wait_minutes * 60
 
     from ultralytics import YOLO
 

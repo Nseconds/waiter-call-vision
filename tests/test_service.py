@@ -112,3 +112,23 @@ def test_notifier_writes_events_and_sends_webhook(tmp_path, monkeypatch):
     assert (tmp_path / "events.jsonl").read_text().count("\n") == len(s.events)
     assert n.telegram is False and sess.post.call_args.args[0] == "http://hook"
     assert "calling a waiter" in n.sent[0]["message"]
+
+
+def test_alert_says_order_not_taken_until_a_waiter_visits():
+    from alerts import message
+    guests = lambda t: [seated(1, 100, 100), seated(2, 150, 120)]
+    s = Sim().run(25 + 61, guests)                       # 2 guests, nobody visits for over a minute
+    first = [e for e in s.events if e.kind is Kind.UNATTENDED][0]
+    assert first.guests == 2 and first.order_taken is False
+    assert "2 customers waiting" in message(first) and "Order not taken yet" in message(first)
+    s.people.s.track_ids.append(7)
+    s.run(5, lambda t: guests(t) + [standing(7, 205, 100)])   # waiter takes the order
+    assert s.svc.tables[1].order_taken
+    s.run(65, guests)                                    # then nobody comes back
+    later = [e for e in s.events if e.kind is Kind.UNATTENDED][-1]
+    assert later.order_taken is True and "since a waiter last visited" in message(later)
+
+
+def test_people_walking_by_never_trigger_waiting_alerts():
+    s = Sim().run(120, lambda t: [standing(1, (t * 40) % 1000, 100)])
+    assert Kind.UNATTENDED not in s.kinds()
